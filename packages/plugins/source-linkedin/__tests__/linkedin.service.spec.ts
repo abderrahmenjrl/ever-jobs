@@ -606,3 +606,21 @@ describe('LinkedInService company enrichment (Spec 1701 §5.7)', () => {
     expect(mockRandomSleep).toHaveBeenCalledTimes(3);
   });
 });
+
+it('emits cards before the next page and fetches only the requested detail', async () => {
+  mockGet.mockClear();
+  install({ search: [PAGE_1, PAGE_2], detail: { '*': detailPage({ description: true }) } });
+  const service = new LinkedInService();
+  const ids: string[] = [];
+  await service.streamCards(new ScraperInputDto({ resultsWanted: 11 }), async (job) => {
+    if (!ids.length) expect(searchCalls()).toHaveLength(1);
+    ids.push(String(job.id));
+    return true;
+  });
+  expect(ids).toHaveLength(11);
+  expect(detailUrls()).toHaveLength(0);
+  const { job } = await service.fetchDetail(ids[0]!.slice(3));
+  expect(job.description).toBeTruthy();
+  expect(detailUrls()).toEqual([job.jobUrl]);
+  await expect(service.fetchDetail('https://example.org')).rejects.toThrow();
+});

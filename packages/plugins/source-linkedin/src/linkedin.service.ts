@@ -42,6 +42,7 @@ import type {
   LinkedInScraperInput,
 } from './linkedin.types';
 import {
+  canonicalJobUrl,
   companySlugFromUrl,
   jobTypeCode,
   linkedInBlockDiagnostics,
@@ -89,6 +90,36 @@ export class LinkedInService implements IScraper {
   private readonly baseUrl = LINKEDIN_BASE_URL;
   private readonly delay = LINKEDIN_REQUEST_DELAY_S;
   private readonly bandDelay = LINKEDIN_REQUEST_DELAY_BAND_S;
+
+  // Queue request starts across concurrent streams and single-detail calls.
+  private nextSlot = Promise.resolve();
+  private readonly sharedPace = (() => {
+    const pace = this.createPacer();
+    return () => {
+      const slot = this.nextSlot.then(pace);
+      this.nextSlot = slot.catch(() => undefined);
+      return slot;
+    };
+  })();
+
+  async streamCards(input: ScraperInputDto, emit: (job: LinkedInJobPost) => Promise<boolean>) {
+    const client = createHttpClient(input);
+    client.setHeaders(LINKEDIN_HEADERS);
+    const result = await this.searchJobs(client, input, resolveLinkedInLegacy(), this.sharedPace, emit);
+    return result.diagnostics;
+  }
+
+  async fetchDetail(id: string) {
+    if (!/^[0-9]{1,24}$/.test(id)) throw new Error('Invalid LinkedIn id');
+    const input = new ScraperInputDto();
+    const client = createHttpClient(input);
+    client.setHeaders(LINKEDIN_HEADERS);
+    const job = { id: 'li-' + id, jobUrl: canonicalJobUrl(id) } as LinkedInJobPost;
+    const { diagnostics } = await this.enrichFromDetailPages(
+      client, [job], input, resolveLinkedInLegacy(), this.sharedPace,
+    );
+    return { job, diagnostics };
+  }
 
   async scrape(input: ScraperInputDto): Promise<JobResponseDto> {
     const client = createHttpClient(input);
@@ -145,6 +176,7 @@ export class LinkedInService implements IScraper {
     input: ScraperInputDto,
     legacy: LinkedInLegacyFlags,
     pace: Pacer,
+    emit?: (job: LinkedInJobPost) => Promise<boolean>,
   ): Promise<SearchResult> {
     const jobList: LinkedInJobPost[] = [];
     const seenIds = new Set<string>();
@@ -200,6 +232,12 @@ export class LinkedInService implements IScraper {
           }
         } catch (err: unknown) {
           this.logger.warn(`Error extracting LinkedIn job: ${errorMessage(err)}`);
+        }
+      }
+
+      if (emit) {
+        for (const job of jobList.slice(jobList.length - newJobs)) {
+          if (!(await emit(job))) return { jobs: jobList };
         }
       }
 

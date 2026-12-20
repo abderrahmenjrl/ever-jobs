@@ -1,3 +1,4 @@
+import { LinkedInController } from './linkedin.controller';
 import { Module } from '@nestjs/common';
 import { PluginModule, CircuitBreakerModule } from '@ever-jobs/plugin';
 import { ALL_SOURCE_MODULES } from '@ever-jobs/plugin-sources';
@@ -41,7 +42,7 @@ import { HealthSnapshotCron } from './health-snapshot.cron';
     // service is registered under `CIRCUIT_BREAKER_TOKEN`).
     CircuitBreakerModule,
   ],
-  controllers: [JobsController, SourcesHealthController],
+  controllers: [LinkedInController, JobsController, SourcesHealthController],
   providers: [
     JobsService,
     JobsAggregator,
