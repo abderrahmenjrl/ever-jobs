@@ -58,6 +58,15 @@ function firstLicdnImage(scope: cheerio.Cheerio<any>, $: cheerio.CheerioAPI): st
   return logo;
 }
 
+function easyApplyLabel(elements: cheerio.Cheerio<any>): boolean {
+  return elements.toArray().some((_, index) => {
+    const node = elements.eq(index);
+    return [node.text(), node.attr('aria-label')].some((value) =>
+      /^(easy apply|candidature simplifiée)$/i.test(collapseWhitespace(value ?? '')),
+    );
+  });
+}
+
 function parseCard($: cheerio.CheerioAPI, card: cheerio.Cheerio<any>): LinkedInCard | null {
   const title = collapseWhitespace(card.find('.base-search-card__title').first().text());
   if (!title) return null;
@@ -68,6 +77,8 @@ function parseCard($: cheerio.CheerioAPI, card: cheerio.Cheerio<any>): LinkedInC
   const salary = card.find('.job-search-card__salary-info').first();
 
   return {
+    ...(easyApplyLabel(card.find('.job-search-card__easy-apply, .job-search-card__benefits, .job-posting-benefits__text, [aria-label]'))
+      ? { easyApply: true } : {}),
     jobId: extractLinkedInJobId(card),
     href: card.find('.base-search-card__full-link, a.base-card__full-link').first().attr('href')?.trim() || null,
     title,
@@ -156,6 +167,7 @@ export function cardToJobPost(
     companyName: card.companyName,
     companyUrl,
     jobUrl,
+    ...(card.easyApply ? { easyApply: true } : {}),
     location: locationParsed.location,
     ...(locationParsed.locations.length > 0 ? { locations: locationParsed.locations } : {}),
     compensation,
@@ -195,7 +207,7 @@ function applyUrlFromCode(raw: string | null | undefined): string | null {
   const direct = externalHttpUrl(text);
   if (direct) return direct;
   try {
-    return externalHttpUrl(new URL(text).searchParams.get('url'));
+    return externalHttpUrl(new URL(text, 'https://www.linkedin.com').searchParams.get('url'));
   } catch {
     return null;
   }
@@ -223,8 +235,20 @@ export function parseJobDetail(
 
   const $ = cheerio.load(source);
   const companyIdMeta = $('meta[name="companyId"]').attr('content')?.trim() ?? '';
-  const applyCode = $('code#applyUrl').first().html();
   $('.similar-jobs, .main-job-card').remove();
+
+  const controls = $('.top-card-layout, .top-card-layout__cta-container, .topcard, .apply-button, .sticky-header');
+  let jobUrlDirect = applyUrlFromCode($('code#applyUrl').first().html());
+  const links = $('a.apply-button, [data-apply-url], a[href*="/jobs/view/externalApply/"]')
+    .add(controls.find('a[data-tracking-control-name*="apply"]'));
+  links.each((_, el) => {
+    jobUrlDirect ??= applyUrlFromCode($(el).attr('data-apply-url') ?? $(el).attr('href'));
+  });
+  const external = jobUrlDirect || $('[data-impression-id*="public_jobs_apply-link-offsite"], [data-tracking-control-name="public_jobs_apply-link-offsite"], [data-svg-class-name*="offsite-apply-icon"]').length;
+  const hosted = $('[data-impression-id*="public_jobs_apply-link-onsite"], [data-tracking-control-name="public_jobs_apply-link-onsite"], .apply-button--easy-apply').length ||
+    easyApplyLabel(controls.find('button, a, [aria-label]').add('button.apply-button, a.apply-button')) ||
+    /^true$/i.test(($('code#isEasyApply').html() ?? '').replace(/<!--|-->|["']/g, '').trim());
+  const easyApply = external ? false : hosted ? true : undefined;
 
   const scope = $('.top-card-layout, .decorated-job-posting__details');
   const within = (selector: string): cheerio.Cheerio<any> =>
@@ -272,7 +296,8 @@ export function parseJobDetail(
     compensation: options.legacyPay
       ? null
       : parseLinkedInPay(within('.compensation__salary-range .compensation__salary').first().text()),
-    jobUrlDirect: applyUrlFromCode(applyCode),
+    jobUrlDirect,
+    ...(easyApply !== undefined ? { easyApply } : {}),
     companyLogo: firstLicdnImage($('.top-card-layout img[data-delayed-url]:not(.face-pile__image)'), $),
     posted,
   };

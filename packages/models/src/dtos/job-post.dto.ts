@@ -27,6 +27,8 @@ export class JobPostDto {
   title!: string;
   companyName?: string | null;
   jobUrl!: string;
+  /** LinkedIn hosted application. Absent when the application method is unknown. */
+  easyApply?: boolean;
   jobUrlDirect?: string | null;
   location?: LocationDto | null;
 

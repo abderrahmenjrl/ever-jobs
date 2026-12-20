@@ -318,3 +318,36 @@ describe('parseCompanyPage', () => {
     expect(parseCompanyPage('')).toBeNull();
   });
 });
+
+describe('LinkedIn application routing', () => {
+  it('distinguishes hidden external targets from unknown methods', () => {
+    expect(parseJobDetail('<div data-impression-id="public_jobs_apply-link-offsite_contextual-sign-in-modal"></div>'))
+      .toMatchObject({ easyApply: false, jobUrlDirect: null });
+    expect(parseJobDetail('<p>Easy Apply</p><div class="similar-jobs"><code id="applyUrl">https://other.example</code></div>').easyApply).toBeUndefined();
+  });
+
+  it.each(['Easy Apply', 'Candidature simplifiée'])('recognizes %s on a button', (label) => {
+    expect(parseJobDetail(`<div class="top-card-layout"><button>${label}</button></div>`).easyApply).toBe(true);
+  });
+
+  it('recovers the external target from an apply control', () => {
+    expect(parseJobDetail('<div class="top-card-layout"><a href="/jobs/view/externalApply/1?url=https%3A%2F%2Fjobs.example%2F42">Apply</a></div>'))
+      .toMatchObject({ easyApply: false, jobUrlDirect: 'https://jobs.example/42' });
+  });
+
+  it('detects an Easy Apply badge without a detail request', () => {
+    const html = fixture('search-page-10.html').replace('</time>', '</time><span class="job-search-card__easy-apply">Easy Apply</span>');
+    expect(parseSearchCards(html).cards[0].easyApply).toBe(true);
+  });
+});
+
+describe('LinkedIn guest Apply buttons', () => {
+  it.each([['onsite', true], ['offsite', false]] as const)('reads %s from tracking even with a generic label', (method, expected) => {
+    const html = `<button class="apply-button apply-button--default"
+      data-tracking-control-name="public_jobs_apply-link-${method}">Apply</button>`;
+    expect(parseJobDetail(html)).toMatchObject({ easyApply: expected, jobUrlDirect: null });
+  });
+  it('leaves generic Apply buttons without tracking unclassified', () => {
+    expect(parseJobDetail('<button class="apply-button">Apply</button>').easyApply).toBeUndefined();
+  });
+});

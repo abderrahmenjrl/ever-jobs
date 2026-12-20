@@ -307,6 +307,7 @@ export class LinkedInService implements IScraper {
 
     fillIfEmpty(job, 'companyLogo', detail.companyLogo);
     fillIfEmpty(job, 'companySourceId', detail.companySourceId);
+    if (detail.easyApply !== undefined) job.easyApply = detail.easyApply;
     fillIfEmpty(job, 'jobUrlDirect', detail.jobUrlDirect);
     if (detail.applicants && (job.applicantsCount === null || job.applicantsCount === undefined)) {
       job.applicantsCount = detail.applicants.count;

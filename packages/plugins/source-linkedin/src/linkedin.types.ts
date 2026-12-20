@@ -33,6 +33,7 @@ export type LinkedInScraperInput = ScraperInputDto & {
 
 /** One guest search card, parsed but not yet mapped to a `JobPostDto`. */
 export interface LinkedInCard {
+  easyApply?: boolean;
   /** Numeric posting id from `data-entity-urn`, else the trailing digits of the href. */
   jobId: string | null;
   /** The card link as served (slug URL with tracking query), entities decoded. */
@@ -60,6 +61,7 @@ export interface LinkedInSearchPage {
 
 /** What a job view page adds to a card. Every field is independently optional. */
 export interface LinkedInJobDetail {
+  easyApply?: boolean;
   /** Converted per `descriptionFormat`; `null` when the page has no description block. */
   description: string | null;
   jobLevel: string | null;
